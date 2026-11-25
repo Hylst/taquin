@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+html {
+  background: #080a18;
+}
+
+body {
+  margin: 0;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+.aurora-bg {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.28), transparent 28%),
+    radial-gradient(circle at 76% 18%, rgba(217, 70, 239, 0.24), transparent 24%),
+    radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.18), transparent 32%),
+    linear-gradient(135deg, #070817 0%, #11133a 52%, #090b19 100%);
+  filter: saturate(1.15);
+  animation: aurora-drift 16s ease-in-out infinite alternate;
+}
+
+.board-shell::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(255,255,255,0.55), rgba(255,255,255,0.04), rgba(255,255,255,0.25));
+  opacity: 0.45;
+}
+
+.tile-shine {
+  position: absolute;
+  inset: -60% -120%;
+  background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,0.34) 50%, transparent 58%);
+  transform: translateX(-35%) rotate(8deg);
+  transition: transform 0.65s ease;
+}
+
+button:hover .tile-shine {
+  transform: translateX(35%) rotate(8deg);
+}
+
+.level-row {
+  position: relative;
+  overflow: hidden;
+}
+
+.level-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent, rgba(255,255,255,0.12), transparent);
+  transform: translateX(-120%);
+  transition: transform 0.5s ease;
+}
+
+.level-row:hover::after {
+  transform: translateX(120%);
+}
+
+.victory-overlay::before {
+  content: "";
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.45), transparent 68%);
+  animation: victory-pulse 1.8s ease-in-out infinite;
+}
+
+.victory-overlay > * {
+  position: relative;
+  z-index: 1;
+}
+
+.floating-orb {
+  animation: float-soft 9s ease-in-out infinite;
+}
+
+.floating-orb-delayed {
+  animation: float-soft 11s ease-in-out infinite reverse;
+}
+
+@keyframes aurora-drift {
+  from {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2%, 1%, 0) scale(1.05);
+  }
+}
+
+@keyframes float-soft {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(24px, -28px, 0) scale(1.08);
+  }
+}
+
+@keyframes victory-pulse {
+  0%, 100% {
+    transform: scale(0.78);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .tile-shine,
+  .level-row::after {
+    display: none;
+  }
+}
