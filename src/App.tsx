@@ -583,7 +583,7 @@ export default function App() {
         </section>
 
         <footer className="pb-2 pt-6 text-center text-xs leading-5 text-slate-500">
-          Créateur de l'app : <span className="text-slate-300">Hylst - Geoffroy avec l'aide d'une IA</span>
+          Créateur de l'app : <span className="text-slate-300">Hylst - Geoffroy avec l'aide d'une IA · Graphismes générés par IA</span>
         </footer>
       </div>
     </main>
