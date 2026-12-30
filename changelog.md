@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 - 2026-12-30
+
+- Défi du jour déterministe et daté : niveau cyclé sur les cinq niveaux, plateau identique pour tout le monde, résultat conservé par date, série de jours consécutifs.
+- Médailles d'or, d'argent et de bronze selon le nombre de coups, affichées pendant la partie, sur la victoire et dans les statistiques.
+- Statistiques persistantes par niveau (parties résolues, meilleure médaille, coups et temps cumulés), dans la clé versionnée `taquin-hylst-stats-v1`.
+- Boucle de relance clarifiée : Rejouer, Niveau suivant et Relancer le défi restent sur le mode courant.
+- Accessibilité : hiérarchie des titres corrigée (`heading-order`), nouveaux panneaux nommés.
+- Tests : 24 tests Vitest et 5 parcours Playwright dont axe-core mobile 320 x 568, 390 x 844 et 844 x 390.
+- Les records historiques `taquin-hylst-record-<niveau>` sont conservés et inchangés.
+
 ## 1.0.0 - 2026-11-25
 
 Première version publique, reprise du prototype `interactive-15-puzzle-game`.

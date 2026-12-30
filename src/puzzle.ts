@@ -53,19 +53,42 @@ export function shuffleBoard(): number[] {
   return board;
 }
 
+/** FNV-1a 32 bits : transforme un texte stable en graine entiere. */
+export function hashSeed(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/** Generateur pseudo-aleatoire deterministe (mulberry32), valeurs dans [0, 1). */
+export function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /**
  * Difficulty shuffle: starts from the solved board and performs legal single
  * moves. The board is always solvable and the amount of scrambling scales with
- * the requested move count.
+ * the requested move count. An optional seeded random source makes the board
+ * reproducible (defi du jour, tests).
  */
-export function shuffleBoardByMoves(moveCount: number): number[] {
+export function shuffleBoardByMoves(moveCount: number, random: () => number = Math.random): number[] {
   let board = [...SOLVED_BOARD];
   let previousEmpty = -1;
 
   for (let i = 0; i < moveCount; i++) {
     const empty = board.indexOf(EMPTY);
     const choices = neighborsOf(empty).filter((index) => index !== previousEmpty);
-    const tileIndex = choices[Math.floor(Math.random() * choices.length)];
+    const tileIndex = choices[Math.floor(random() * choices.length)];
     const result = moveTile(board, tileIndex);
     if (result) {
       previousEmpty = empty;
@@ -73,7 +96,7 @@ export function shuffleBoardByMoves(moveCount: number): number[] {
     }
   }
 
-  if (isSolved(board)) return shuffleBoardByMoves(moveCount + 7);
+  if (isSolved(board)) return shuffleBoardByMoves(moveCount + 7, random);
   return board;
 }
 

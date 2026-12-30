@@ -36,6 +36,9 @@ Le mélange part toujours du plateau résolu et n'applique que des coups légaux
 - Cinq niveaux, du mélange doux au brassage long.
 - Chrono, compteur de coups et progression en tuiles bien placées.
 - Records locaux par niveau, conservés dans le navigateur.
+- Médailles d'or, d'argent et de bronze selon le nombre de coups.
+- Défi du jour déterministe et daté : un plateau identique pour tout le monde, un niveau différent chaque jour, résultat conservé par date et série de jours.
+- Statistiques persistantes par niveau (parties résolues, meilleure médaille, coups et temps cumulés).
 - Annulation, son des tuiles et ambiance musicale générée à la volée.
 - Plein écran, clavier et tactile.
 - Aucune requête réseau pendant la partie, aucun compte, aucun cookie.
@@ -45,20 +48,28 @@ Le mélange part toujours du plateau résolu et n'applique que des coups légaux
 - React 19, TypeScript, Vite 7 et Tailwind CSS 4.
 - Build en un seul fichier `index.html`, sans dépendance à l'exécution.
 - Le son et la musique sont fabriqués avec l'API Web Audio, sans fichier audio.
-- Les records utilisent `localStorage`, sous les clés `taquin-hylst-record-<niveau>`.
+- Les records utilisent `localStorage`, sous les clés `taquin-hylst-record-<niveau>`, inchangées depuis la 1.0.0.
+- Les statistiques et le défi du jour utilisent des clés versionnées séparées : `taquin-hylst-stats-v1` et `taquin-hylst-daily-v1`.
+- Le plateau du défi du jour est dérivé de la date locale (`YYYY-MM-DD`), sans aléa au chargement.
 
 ```bash
 npm ci
 npm run build
+npm test
+npm run test:e2e
 ```
+
+L'API de debug réservée à `?debug` expose `window.__taquinDebug.prepareSolve(coups)` pour les tests E2E, jamais utilisée en jeu normal.
 
 Le build sort dans `dist/`. Le fichier `index.html` suffit pour jouer. Vite recopie les icônes référencées dans le HTML avec un nom hashé ; `og-image.png` et `icon.webp` accompagnent la publication.
 
 ## Structure
 
 ```
-src/App.tsx      interface, niveaux, sons, records
-src/puzzle.ts    plateau, coups légaux, mélange, solubilité
+src/App.tsx      interface, sons, déroulement d'une partie
+src/puzzle.ts    plateau, coups légaux, mélange, générateur déterministe, solubilité
+src/levels.ts    niveaux, médailles, dates et plateau du défi du jour
+src/storage.ts   records historiques, statistiques, journal du défi du jour
 src/index.css    thème, animations, mouvement réduit
 ```
 

@@ -10,21 +10,32 @@ import {
   moveTile,
   shuffleBoardByMoves,
 } from './puzzle';
+import {
+  LEVELS,
+  dailyBoard,
+  dailyLevelIndex,
+  formatDateKey,
+  formatDateLabel,
+  medalForMoves,
+  medalLabel,
+  type Medal,
+} from './levels';
+import {
+  applyDailyResult,
+  applyLevelResult,
+  dailyStreak,
+  loadBest,
+  loadDaily,
+  loadStats,
+  saveBest,
+  saveDaily,
+  saveStats,
+  type Best,
+  type DailyLog,
+  type Stats,
+} from './storage';
 
-type Best = { moves: number; time: number } | null;
 type Direction = 'up' | 'down' | 'left' | 'right';
-
-type Level = {
-  id: string;
-  name: string;
-  label: string;
-  description: string;
-  scramble: number;
-  par: number;
-  tileA: string;
-  tileB: string;
-  accent: string;
-};
 
 type AudioEngine = {
   ctx: AudioContext;
@@ -34,84 +45,11 @@ type AudioEngine = {
 
 type HistoryEntry = { board: number[]; delta: number };
 
-const LEVELS: Level[] = [
-  {
-    id: 'initiation',
-    name: 'Initiation',
-    label: 'Niveau 1',
-    description: 'Un mélange doux pour apprendre les glissements.',
-    scramble: 24,
-    par: 55,
-    tileA: '#38bdf8',
-    tileB: '#2563eb',
-    accent: '#38bdf8',
-  },
-  {
-    id: 'concentration',
-    name: 'Concentration',
-    label: 'Niveau 2',
-    description: 'Plus de distance entre les pièces, moins de hasard.',
-    scramble: 54,
-    par: 95,
-    tileA: '#818cf8',
-    tileB: '#7c3aed',
-    accent: '#a78bfa',
-  },
-  {
-    id: 'strategie',
-    name: 'Stratégie',
-    label: 'Niveau 3',
-    description: 'Il faut construire les lignes avec méthode.',
-    scramble: 92,
-    par: 140,
-    tileA: '#f59e0b',
-    tileB: '#f97316',
-    accent: '#fbbf24',
-  },
-  {
-    id: 'maitrise',
-    name: 'Maîtrise',
-    label: 'Niveau 4',
-    description: 'Un vrai 15-puzzle, dense et exigeant.',
-    scramble: 150,
-    par: 210,
-    tileA: '#fb7185',
-    tileB: '#be123c',
-    accent: '#fb7185',
-  },
-  {
-    id: 'expert',
-    name: 'Expert',
-    label: 'Niveau 5',
-    description: 'Le plateau est longuement brassé. Chaque coup compte.',
-    scramble: 240,
-    par: 300,
-    tileA: '#34d399',
-    tileB: '#0f766e',
-    accent: '#5eead4',
-  },
-];
-
-const BEST_PREFIX = 'taquin-hylst-record-';
-
-function loadBest(levelId: string): Best {
-  try {
-    const raw = localStorage.getItem(`${BEST_PREFIX}${levelId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (typeof parsed?.moves === 'number' && typeof parsed?.time === 'number') return parsed;
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function saveBest(levelId: string, record: NonNullable<Best>) {
-  try {
-    localStorage.setItem(`${BEST_PREFIX}${levelId}`, JSON.stringify(record));
-  } catch {
-    // Stockage plein ou bloque : le record reste affiche pour la session.
-  }
+function medalShort(medal: Medal): string {
+  if (medal === 'gold') return 'Or';
+  if (medal === 'silver') return 'Argent';
+  if (medal === 'bronze') return 'Bronze';
+  return '—';
 }
 
 export default function App() {
@@ -123,15 +61,21 @@ export default function App() {
   const [started, setStarted] = useState(false);
   const [solved, setSolved] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [best, setBest] = useState<Best>(() => loadBest(LEVELS[0].id));
+  const [best, setBest] = useState<Best | null>(() => loadBest(LEVELS[0].id));
   const [hasShuffled, setHasShuffled] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [musicOn, setMusicOn] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [mode, setMode] = useState<'libre' | 'quotidien'>('libre');
+  const [todayKey, setTodayKey] = useState(() => formatDateKey(new Date()));
+  const [dailyKey, setDailyKey] = useState<string | null>(null);
+  const [dailyLog, setDailyLog] = useState<DailyLog>(() => loadDaily());
+  const [stats, setStats] = useState<Stats>(() => loadStats());
 
   const startTimeRef = useRef<number | null>(null);
   const audioRef = useRef<AudioEngine | null>(null);
   const autoStartNextRef = useRef(false);
+  const pendingDailyRef = useRef<string | null>(null);
 
   const createAudio = useCallback(() => {
     if (audioRef.current) {
@@ -195,23 +139,47 @@ export default function App() {
     [createAudio, soundOn],
   );
 
-  const startLevel = useCallback(
-    (index = levelIndex) => {
+  const beginBoard = useCallback(
+    (index: number, activeDailyKey: string | null) => {
       const nextLevel = LEVELS[index];
       createAudio();
       playTone(220, 0.08, 'sawtooth', 0.05);
       playTone(330, 0.08, 'triangle', 0.08, 0.06);
-      setBoard(shuffleBoardByMoves(nextLevel.scramble));
+      setBoard(activeDailyKey ? dailyBoard(activeDailyKey, nextLevel) : shuffleBoardByMoves(nextLevel.scramble));
       setHistory([]);
       setMoves(0);
       setElapsed(0);
       setStarted(false);
       setSolved(false);
       setHasShuffled(true);
+      setDailyKey(activeDailyKey);
+      setMode(activeDailyKey ? 'quotidien' : 'libre');
       startTimeRef.current = null;
     },
-    [createAudio, levelIndex, playTone],
+    [createAudio, playTone],
   );
+
+  const startLevel = useCallback((index = levelIndex) => beginBoard(index, null), [beginBoard, levelIndex]);
+
+  const startDaily = useCallback(() => {
+    const key = formatDateKey(new Date());
+    setTodayKey(key);
+    const index = dailyLevelIndex(key);
+    if (index === levelIndex) {
+      beginBoard(index, key);
+    } else {
+      pendingDailyRef.current = key;
+      setLevelIndex(index);
+    }
+  }, [beginBoard, levelIndex]);
+
+  const replayCurrent = useCallback(() => {
+    if (mode === 'quotidien' && dailyKey) {
+      beginBoard(levelIndex, dailyKey);
+    } else {
+      startLevel();
+    }
+  }, [beginBoard, dailyKey, levelIndex, mode, startLevel]);
 
   useEffect(() => {
     if (!started || solved) return;
@@ -232,8 +200,14 @@ export default function App() {
     setStarted(false);
     setSolved(false);
     setHasShuffled(false);
+    setDailyKey(null);
+    setMode('libre');
     startTimeRef.current = null;
-    if (autoStartNextRef.current) {
+    const pendingDaily = pendingDailyRef.current;
+    if (pendingDaily) {
+      pendingDailyRef.current = null;
+      window.setTimeout(() => beginBoard(levelIndex, pendingDaily), 0);
+    } else if (autoStartNextRef.current) {
       autoStartNextRef.current = false;
       window.setTimeout(() => startLevel(levelIndex), 0);
     }
@@ -264,20 +238,34 @@ export default function App() {
 
       if (isSolved(result.board)) {
         const time = Date.now() - startedAt;
+        const medal = medalForMoves(level.medals, nextMoves);
         setElapsed(time);
         setSolved(true);
         [392, 494, 587, 784].forEach((note, i) => playTone(note, 0.18, 'sine', 0.16, i * 0.09));
-        setBest((prev) => {
-          if (!prev || nextMoves < prev.moves || (nextMoves === prev.moves && time < prev.time)) {
-            const record = { moves: nextMoves, time };
-            saveBest(level.id, record);
-            return record;
-          }
-          return prev;
-        });
+        if (mode === 'quotidien' && dailyKey) {
+          setDailyLog((prev) => {
+            const next = applyDailyResult(prev, dailyKey, { moves: nextMoves, time, medal });
+            saveDaily(next);
+            return next;
+          });
+        } else {
+          setBest((prev) => {
+            if (!prev || nextMoves < prev.moves || (nextMoves === prev.moves && time < prev.time)) {
+              const record = { moves: nextMoves, time };
+              saveBest(level.id, record);
+              return record;
+            }
+            return prev;
+          });
+          setStats((prev) => {
+            const next = applyLevelResult(prev, level.id, nextMoves, time, medal);
+            saveStats(next);
+            return next;
+          });
+        }
       }
     },
-    [board, hasShuffled, level.id, moves, playTone, solved, started],
+    [board, dailyKey, hasShuffled, level.id, level.medals, mode, moves, playTone, solved, started],
   );
 
   const undoMove = useCallback(() => {
@@ -298,6 +286,8 @@ export default function App() {
 
   const goNextLevel = useCallback(() => {
     const next = Math.min(LEVELS.length - 1, levelIndex + 1);
+    setMode('libre');
+    setDailyKey(null);
     autoStartNextRef.current = true;
     setLevelIndex(next);
   }, [levelIndex]);
@@ -347,6 +337,20 @@ export default function App() {
         : 'Essayez de réduire les coups'
       : 'Mélangez puis lancez le chrono au premier coup';
 
+  const levelStats = stats.levels[level.id] ?? null;
+  const todayDailyResult = dailyLog.results[todayKey] ?? null;
+  const streak = dailyStreak(dailyLog, todayKey);
+  const dailyLevel = LEVELS[dailyLevelIndex(todayKey)];
+  const solvedMedal = solved ? medalForMoves(level.medals, moves) : null;
+  const nextObjective =
+    solvedMedal === 'gold'
+      ? "Médaille d'or décrochée"
+      : solvedMedal === 'silver'
+        ? `Pour l'or : ${level.medals.gold} coups ou moins`
+        : solvedMedal === 'bronze'
+          ? `Pour l'argent : ${level.medals.silver} coups ou moins`
+          : `Pour le bronze : ${level.medals.bronze} coups ou moins`;
+
   const fullscreenAvailable = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled);
 
   const toggleFullscreen = useCallback(async () => {
@@ -359,6 +363,27 @@ export default function App() {
     } catch {
       // Le navigateur peut refuser le plein ecran (iOS, permissions).
     }
+  }, []);
+
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('debug')) return;
+    window.__taquinDebug = {
+      prepareSolve(initialMoves = 0) {
+        const nextBoard = [...SOLVED_BOARD];
+        [nextBoard[14], nextBoard[15]] = [nextBoard[15], nextBoard[14]];
+        startTimeRef.current = Date.now() - 15_000;
+        setBoard(nextBoard);
+        setHistory([]);
+        setMoves(initialMoves);
+        setElapsed(15_000);
+        setStarted(true);
+        setSolved(false);
+        setHasShuffled(true);
+      },
+    };
+    return () => {
+      delete window.__taquinDebug;
+    };
   }, []);
 
   return (
@@ -432,7 +457,9 @@ export default function App() {
 
             <Panel title="Commandes">
               <div className="grid grid-cols-2 gap-3">
-                <PrimaryButton onClick={() => startLevel()}>{hasShuffled ? 'Remélanger' : 'Démarrer'}</PrimaryButton>
+                <PrimaryButton onClick={replayCurrent}>
+                  {mode === 'quotidien' && dailyKey ? 'Relancer le défi' : hasShuffled ? 'Remélanger' : 'Démarrer'}
+                </PrimaryButton>
                 <SecondaryButton onClick={undoMove} disabled={!history.length || solved}>
                   Annuler
                 </SecondaryButton>
@@ -527,13 +554,19 @@ export default function App() {
 
                 {solved && (
                   <div className="victory-overlay absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/84 px-8 text-center backdrop-blur-md">
-                    <p className="text-sm font-bold uppercase tracking-[0.32em] text-emerald-200">Niveau résolu</p>
+                    <p className="text-sm font-bold uppercase tracking-[0.32em] text-emerald-200">
+                      {dailyKey ? 'Défi du jour réussi' : 'Niveau résolu'}
+                    </p>
                     <h3 className="mt-3 text-4xl font-black text-white">Excellent travail</h3>
                     <p className="mt-3 text-slate-300">
                       {moves} coups en <span className="font-mono text-white">{formatTime(elapsed)}</span>
                     </p>
+                    <p className="mt-2 text-sm font-bold text-amber-200">
+                      {solvedMedal ? medalLabel(solvedMedal) : 'Pas de médaille cette fois'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-300">{nextObjective}</p>
                     <div className="mt-6 flex flex-wrap justify-center gap-3">
-                      <PrimaryButton onClick={() => startLevel()}>Rejouer</PrimaryButton>
+                      <PrimaryButton onClick={replayCurrent}>Rejouer</PrimaryButton>
                       {levelIndex < LEVELS.length - 1 && <SecondaryButton onClick={goNextLevel}>Niveau suivant</SecondaryButton>}
                     </div>
                   </div>
@@ -569,6 +602,31 @@ export default function App() {
               </div>
             </Panel>
 
+            <Panel title="Défi du jour">
+              <p className="text-sm leading-6 text-slate-300">
+                Le défi du <span data-daily-date className="font-semibold text-white">{formatDateLabel(todayKey)}</span> ·{' '}
+                {dailyLevel.name}
+              </p>
+              {todayDailyResult ? (
+                <p className="mt-2 text-sm leading-6 text-emerald-200">
+                  Défi du jour réussi : {todayDailyResult.moves} coups en {formatTime(todayDailyResult.time)} ·{' '}
+                  {medalLabel(todayDailyResult.medal)}
+                </p>
+              ) : (
+                <p className="mt-2 text-xs leading-5 text-slate-400">
+                  Un plateau identique pour tout le monde aujourd'hui, déterminé par la date.
+                </p>
+              )}
+              {streak > 0 && (
+                <p className="mt-2 text-xs font-semibold text-cyan-100">
+                  Série : {streak} jour{streak > 1 ? 's' : ''}
+                </p>
+              )}
+              <PrimaryButton onClick={startDaily} className="mt-4 w-full">
+                {todayDailyResult ? 'Refaire le défi' : 'Lancer le défi du jour'}
+              </PrimaryButton>
+            </Panel>
+
             <Panel title="Record">
               {best ? (
                 <div className="grid grid-cols-2 gap-3">
@@ -578,6 +636,33 @@ export default function App() {
               ) : (
                 <p className="text-sm leading-6 text-slate-300">Résolvez ce niveau pour enregistrer un record local.</p>
               )}
+            </Panel>
+
+            <Panel title="Statistiques">
+              <div className="grid grid-cols-2 gap-3">
+                <Metric label="Résolus" value={String(levelStats?.solved ?? 0)} />
+                <Metric label="Temps cumulé" value={formatTime(levelStats?.totalTime ?? 0)} mono />
+              </div>
+              {levelStats?.bestMedal && (
+                <p className="mt-3 text-xs text-slate-300">
+                  Meilleure médaille sur ce niveau : {medalLabel(levelStats.bestMedal)} ({medalShort(levelStats.bestMedal)}).
+                </p>
+              )}
+            </Panel>
+
+            <Panel title="Médailles">
+              <p className="text-xs leading-5 text-slate-400">Selon le nombre de coups sur ce niveau :</p>
+              <ul className="mt-2 space-y-1 text-sm text-slate-200">
+                <li>
+                  <span className="font-bold text-amber-200">Or</span> : {level.medals.gold} coups ou moins
+                </li>
+                <li>
+                  <span className="font-bold text-slate-200">Argent</span> : {level.medals.silver} coups ou moins
+                </li>
+                <li>
+                  <span className="font-bold text-orange-300">Bronze</span> : {level.medals.bronze} coups ou moins
+                </li>
+              </ul>
             </Panel>
           </aside>
         </section>
@@ -593,7 +678,7 @@ export default function App() {
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-[1.5rem] border border-white/10 bg-white/[0.06] p-4 shadow-2xl shadow-black/20 backdrop-blur-xl">
-      <h3 className="mb-4 text-xs font-bold uppercase tracking-[0.25em] text-slate-400">{title}</h3>
+      <h2 className="mb-4 text-xs font-bold uppercase tracking-[0.25em] text-slate-400">{title}</h2>
       {children}
     </section>
   );
@@ -601,7 +686,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 
 function Metric({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-slate-950/40 px-3 py-3 text-center">
+    <div data-metric={label} className="rounded-2xl border border-white/10 bg-slate-950/40 px-3 py-3 text-center">
       <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">{label}</p>
       <p className={`mt-1 text-lg font-black text-white ${mono ? 'font-mono tabular-nums' : ''}`}>{value}</p>
     </div>
@@ -648,5 +733,8 @@ function ActionButton({ children, onClick, active }: { children: ReactNode; onCl
 declare global {
   interface Window {
     webkitAudioContext?: typeof AudioContext;
+    __taquinDebug?: {
+      prepareSolve: (initialMoves?: number) => void;
+    };
   }
 }
